@@ -1,122 +1,175 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'screens/tasks_screen.dart';
+import 'screens/habit_screen.dart';
+import 'screens/mood_screen.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/profile_screen.dart';
+
+import 'providers/task_provider.dart';
+import 'providers/habit_provider.dart';
+import 'providers/mood_provider.dart';
+import 'providers/navigation_provider.dart';
+
+import 'models/task.dart';
+import 'models/mood_entry.dart';
+import 'models/habit.dart'; // ADD THIS IMPORT
+import 'adapters/mood_adapter.dart';
+import 'adapters/habit_adapter.dart'; // ADD THIS IMPORT
+import 'services/storage_service.dart';
+import 'services/mood_service.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await Hive.initFlutter();
+
+    // Register Task adapter
+    if (!Hive.isAdapterRegistered(0)) {
+      Hive.registerAdapter(TaskAdapter());
+    }
+
+    // Register Habit adapter - ADD THIS
+    if (!Hive.isAdapterRegistered(1)) {
+      Hive.registerAdapter(HabitAdapter());
+    }
+
+    // Register MoodEntry adapter
+    if (!Hive.isAdapterRegistered(2)) {
+      Hive.registerAdapter(MoodAdapter());
+    }
+
+    // Open Hive boxes
+    await Hive.openBox<Task>('tasksBox');
+    await Hive.openBox<Habit>('habitsBox'); // ADD THIS
+    await Hive.openBox<MoodEntry>('moodsBox');
+
+    print('✅ Hive initialized successfully');
+
+    // Initialize services
+    final storageService = StorageService();
+    final moodService = MoodService();
+
+    runApp(DayWiseApp(
+      storageService: storageService,
+      moodService: moodService,
+    ));
+  } catch (e) {
+    print('❌ Initialization error: $e');
+    // Fallback initialization
+    runApp(DayWiseApp(
+      storageService: StorageService(),
+      moodService: MoodService(),
+    ));
+  }
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class DayWiseApp extends StatelessWidget {
+  final StorageService storageService;
+  final MoodService moodService;
 
-  // This widget is the root of your application.
+  const DayWiseApp({
+    super.key,
+    required this.storageService,
+    required this.moodService,
+  });
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => TaskProvider(storageService),
+        ),
+        ChangeNotifierProvider(create: (_) => HabitProvider()),
+        ChangeNotifierProvider(
+          create: (_) => MoodProvider(moodService),
+        ),
+        ChangeNotifierProvider(create: (_) => NavigationProvider()),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'DayWise',
+        theme: ThemeData(
+          brightness: Brightness.light,
+          primaryColor: const Color.fromARGB(255, 134, 192, 208),
+          scaffoldBackgroundColor: Colors.white,
+          appBarTheme: const AppBarTheme(
+            backgroundColor: Color.fromARGB(255, 111, 176, 213),
+            foregroundColor: Colors.white,
+            elevation: 0,
+          ),
+          colorScheme: ColorScheme.fromSwatch().copyWith(
+            primary: const Color.fromARGB(255, 111, 176, 213),
+            secondary: const Color.fromARGB(255, 134, 192, 208),
+          ),
+        ),
+        home: const RootPage(),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+class RootPage extends StatelessWidget {
+  const RootPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final navigationProvider = Provider.of<NavigationProvider>(context);
+    final primaryColor = Theme.of(context).primaryColor;
+
+    final List<Widget> screens = [
+      const DashboardScreen(),
+      const TasksScreen(),
+      const HabitScreen(),
+      const MoodScreen(),
+      const ProfileScreen(),
+    ];
+
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+      body: SafeArea(
+        child: IndexedStack(
+          index: navigationProvider.currentIndex,
+          children: screens,
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: navigationProvider.currentIndex,
+        onDestinationSelected: (index) => navigationProvider.changeTab(index),
+        backgroundColor: Colors.white,
+        indicatorColor: primaryColor.withOpacity(0.2),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.list_alt_outlined),
+            selectedIcon: Icon(Icons.list_alt),
+            label: 'Tasks',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.repeat_outlined),
+            selectedIcon: Icon(Icons.repeat),
+            label: 'Habits',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.mood_outlined),
+            selectedIcon: Icon(Icons.mood),
+            label: 'Mood',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
     );
   }
 }
